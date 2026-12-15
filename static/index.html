@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Divar Radar</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:#fff;font-family:Tahoma,Arial,sans-serif}
+header{padding:25px 18px;background:#192438;border-bottom:1px solid #29364b}
+header h1{margin:0;color:#43d49a}
+header p{color:#aab5c5;font-size:13px}
+main{max-width:850px;margin:25px auto;padding:0 15px}
+.box{background:#192438;padding:20px;border-radius:15px;margin-bottom:18px}
+h2{font-size:18px;margin-top:0}
+input{width:100%;padding:13px;margin:6px 0 14px;background:#101a2b;color:white;border:1px solid #34445e;border-radius:9px}
+button{padding:12px 17px;border:0;border-radius:9px;background:#43d49a;color:#10251c;font-weight:bold;cursor:pointer;margin:4px}
+button.gray{background:#34445e;color:white}
+.car{padding:16px;background:#101a2b;border:1px solid #34445e;border-radius:12px;margin:12px 0}
+.car h3{margin-top:0}
+.price{color:#43d49a;font-weight:bold;font-size:18px}
+.info{color:#aab5c5;font-size:13px;line-height:2}
+#status{color:#aab5c5;font-size:13px}
+footer{text-align:center;color:#718096;padding:25px;font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+<h1>Divar Radar</h1>
+<p>رادار هوشمند آگهی خودرو | مشهد</p>
+</header>
+
+<main>
+<section class="box">
+<h2>جست‌وجوی خودرو</h2>
+
+<label>نام یا مدل خودرو</label>
+<input id="q" placeholder="مثلاً پژو ۲۰۶">
+
+<label>حداقل قیمت (تومان)</label>
+<input id="min" type="number" placeholder="حداقل قیمت">
+
+<label>حداکثر قیمت (تومان)</label>
+<input id="max" type="number" placeholder="حداکثر قیمت">
+
+<label>حداقل سال ساخت</label>
+<input id="year" type="number" placeholder="مثلاً ۱۳۹۵">
+
+<button onclick="search()">جست‌وجو</button>
+<button class="gray" onclick="resetForm()">پاک کردن</button>
+<button class="gray" onclick="saveSearch()">ذخیره جست‌وجو</button>
+<p id="status"></p>
+</section>
+
+<section class="box">
+<h2>آگهی‌های خودرو در مشهد</h2>
+<div id="results">در حال دریافت اطلاعات...</div>
+</section>
+
+<section class="box">
+<h2>جست‌وجوهای ذخیره‌شده</h2>
+<div id="saved">در حال دریافت...</div>
+</section>
+</main>
+
+<footer>Divar Radar · نسخه آزمایشی</footer>
+
+<script>
+const $=id=>document.getElementById(id);
+
+function money(n){
+ return n==null?'توافقی':
+ new Intl.NumberFormat('fa-IR').format(n)+' تومان';
+}
+
+async function search(){
+ const p=new URLSearchParams();
+ if($('q').value)p.set('q',$('q').value);
+ if($('min').value)p.set('min_price',$('min').value);
+ if($('max').value)p.set('max_price',$('max').value);
+ if($('year').value)p.set('min_year',$('year').value);
+
+ $('results').innerHTML='در حال جست‌وجو...';
+
+ try{
+  const r=await fetch('/api/listings?'+p);
+  if(!r.ok)throw Error();
+  const data=await r.json();
+
+  if(!data.length){
+   $('results').innerHTML='آگهی‌ای پیدا نشد.';
+   return;
+  }
+
+  $('results').innerHTML=data.map(x=>`
+   <div class="car">
+    <h3>${x.title}</h3>
+    <div class="price">${money(x.price)}</div>
+    <div class="info">
+     سال ساخت: ${x.year||'نامشخص'}<br>
+     کارکرد: ${x.mileage==null?'نامشخص':x.mileage.toLocaleString('fa-IR')+' کیلومتر'}<br>
+     شهر: ${x.city||'مشهد'}
+    </div>
+    ${x.url?`<a href="${x.url}" target="_blank" rel="noopener" style="color:#43d49a">مشاهده آگهی</a>`:''}
+   </div>
+  `).join('');
+ }catch(e){
+  $('results').innerHTML='خطا در اتصال به سرور.';
+ }
+}
+
+async function saveSearch(){
+ const item={
+  title:$('q').value||'همه خودروها',
+  brand:'',
+  min_price:$('min').value?Number($('min').value):null,
+  max_price:$('max').value?Number($('max').value):null,
+  min_year:$('year').value?Number($('year').value):null
+ };
+ try{
+  const r=await fetch('/api/searches',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(item)
+  });
+  if(!r.ok)throw Error();
+  $('status').innerText='جست‌وجو ذخیره شد.';
+  loadSaved();
+ }catch(e){
+  $('status').innerText='ذخیره انجام نشد.';
+ }
+}
+
+async function loadSaved(){
+ try{
+  const r=await fetch('/api/searches');
+  const data=await r.json();
+  $('saved').innerHTML=data.length?data.map(x=>`
+   <div class="car">
+    ${x.title}
+    <button class="gray" onclick="removeSearch(${x.id})">حذف</button>
+   </div>
+  `).join(''):'هنوز جست‌وجویی ذخیره نشده است.';
+ }catch(e){
+  $('saved').innerText='خطا در دریافت اطلاعات';
+ }
+}
+
+async function removeSearch(id){
+ await fetch('/api/searches/'+id,{method:'DELETE'});
+ loadSaved();
+}
+
+function resetForm(){
+ ['q','min','max','year'].forEach(x=>$(x).value='');
+ search();
+}
+
+search();
+loadSaved();
+</script>
+</body>
+</html>
